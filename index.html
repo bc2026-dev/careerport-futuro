@@ -79,7 +79,7 @@
       <h2 id="idlePopupTitle">あなたの得意が、<br>未来のヒントに。</h2>
       <p class="idle-description">自分のことを少し整理して、<br>これからの選択肢を見てみませんか？</p>
       <ul class="idle-points"><li>直感でOK</li><li>約1分</li><li>自分のペースで</li></ul>
-      <a class="idle-cta" id="idleLineButton" href="https://lin.ee/Qye5J9U">LINEで相談する</a>
+      <button class="idle-cta" id="idleContinueButton" type="button">診断を続ける</button>
       <small class="idle-note">無料で相談できます。</small>
     </div>
   </div>
@@ -91,26 +91,40 @@
 </main>
 
 <script>
-  // Futuro本番導線。Meta Pixelは専用データセット作成後に設定します。
+  // Futuro導線
   const GAS_ENDPOINT = "https://script.google.com/macros/s/AKfycbzLFdRH8Vc8o653mWDSptWFHsPzNbmDRCTIDCCPzyxL144tLbpebbsh6WwFu1EZX72E/exec";
-  const LINE_FRIEND_URL = "https://lin.ee/Qye5J9U";
   const FUTURO_ROUTE_ID = "futuro";
   const META_PIXEL_ID = "1890391042274670";
-
+  const landingTime = new Date().toISOString();
+  const query = new URLSearchParams(location.search);
+  let ctaSending = false;
+  const clickId = getOrCreateClickId();
+  initializeMetaPixel();
   function initializeMetaPixel(){
     const pixelId = String(META_PIXEL_ID || "").trim();
     if(!pixelId || pixelId.toLowerCase() === "null") return;
-
-    !function(f,b,e,v,n,t,s){
-      if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-      n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-      if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version="2.0";
-      n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;
-      s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)
-    }(window,document,"script","https://connect.facebook.net/en_US/fbevents.js");
-
+    !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod? n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version="2.0";n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,"script","https://connect.facebook.net/en_US/fbevents.js");
     window.fbq("init", pixelId);
     window.fbq("track", "PageView");
+  }
+  function getOrCreateClickId(){
+    try { const key="futuro_click_id"; const prior=sessionStorage.getItem(key); if(prior) return prior; const id=(crypto.randomUUID?crypto.randomUUID():"futuro_"+Date.now()+"_"+Math.random().toString(36).slice(2)); sessionStorage.setItem(key,id); return id; } catch(e) { return "futuro_"+Date.now()+"_"+Math.random().toString(36).slice(2); }
+  }
+  function getCookie(name){const m=document.cookie.match(new RegExp("(?:^|; )"+name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"=([^;]*)"));return m?decodeURIComponent(m[1]):"";}
+  function buildFbc(fbclid){return fbclid?"fb.1."+Date.now()+"."+fbclid:"";}
+  function buildCtaPayload(ctaLocation){
+    const fbclid=query.get("fbclid")||""; const answerObject={};
+    answers.forEach((answer,index)=>{answerObject["q"+(index+1)]=answer;});
+    return {type:"cta_touch",routeId:FUTURO_ROUTE_ID,clickId:clickId,fbclid:fbclid,fbc:getCookie("_fbc")||buildFbc(fbclid),fbp:getCookie("_fbp"),ctaLocation:ctaLocation,landingTime:landingTime,ctaTime:new Date().toISOString(),clientUserAgent:navigator.userAgent,utmCampaign:query.get("utm_campaign")||"",utmContent:query.get("utm_content")||"",utmTerm:query.get("utm_term")||"",campaignId:query.get("campaign_id")||"",adsetId:query.get("adset_id")||"",adId:query.get("ad_id")||"",placement:query.get("placement")||"",surveyCompletedAt:new Date().toISOString(),ageBand:answers[4]||"",answers:answerObject};
+  }
+  function sendCtaTouch(payload){return fetch(GAS_ENDPOINT,{method:"POST",mode:"no-cors",keepalive:true,headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(payload)}).catch(error=>console.error("Futuro CTA save failed",error));}
+  const LINE_FRIEND_URL = "https://lin.ee/Qye5J9U";
+  const LINE_40_PLUS_URL = "https://lin.ee/83RsDAKb";
+
+  function getLineUrlForAge(ageBand){
+    return ageBand === "20代" || ageBand === "30代"
+      ? LINE_FRIEND_URL
+      : LINE_40_PLUS_URL;
   }
 
   const questions = [
@@ -123,10 +137,6 @@
 
   let step = 0;
   let answers = [];
-  let ctaSending = false;
-  const landingTime = new Date().toISOString();
-  const query = new URLSearchParams(location.search);
-  const clickId = getOrCreateClickId();
 
   const questionArea = document.getElementById("questionArea");
   const questionBlock = document.getElementById("questionBlock");
@@ -141,11 +151,9 @@
   const answerSummary = document.getElementById("answerSummary");
   const resultHint = document.getElementById("resultHint");
   const lineButton = document.getElementById("lineButton");
-  const idleLineButton = document.getElementById("idleLineButton");
+  const idleContinueButton = document.getElementById("idleContinueButton");
 
   lineButton.href = LINE_FRIEND_URL;
-  idleLineButton.href = LINE_FRIEND_URL;
-  initializeMetaPixel();
 
   function renderQuestion(){
     const q = questions[step];
@@ -177,6 +185,7 @@
   function showResult(){
     questionArea.style.display = "none";
     resultBlock.style.display = "block";
+    lineButton.href = getLineUrlForAge(answers[4]);
     const [priority, experience, strength, interest] = answers;
     const strengthLabels = {
       "話を聞く":"人の話を聞く力", "説明する":"説明する力", "工夫する":"工夫する力",
@@ -193,6 +202,7 @@
       hint = `${experience}の経験や${strengthText}を活かしながら、「${priority}」も大切にできる仕事を見てみるのが、これからのヒントになりそうです。`;
     }
     resultHint.textContent = hint;
+    window.fbq && window.fbq("trackCustom", "CareerPortDiagnosisComplete", {question_count: questions.length});
     answerSummary.innerHTML = "";
     [priority, experience, strength, interest].forEach(answer => {
       const span = document.createElement("span");
@@ -201,83 +211,15 @@
     });
   }
 
-  function getOrCreateClickId(){
-    const key = "futuro_click_id";
-    try{
-      const existing = sessionStorage.getItem(key);
-      if(existing) return existing;
-      const generated = createUniqueId();
-      sessionStorage.setItem(key, generated);
-      return generated;
-    }catch(error){
-      return createUniqueId();
-    }
-  }
-
-  function createUniqueId(){
-    if(window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
-    return "futuro_" + Date.now() + "_" + Math.random().toString(36).slice(2,12);
-  }
-
-  function getCookie(name){
-    const prefix = name + "=";
-    const parts = document.cookie ? document.cookie.split(";") : [];
-    for(const part of parts){
-      const value = part.trim();
-      if(value.indexOf(prefix) === 0) return decodeURIComponent(value.slice(prefix.length));
-    }
-    return "";
-  }
-
-  function buildFbc(fbclid){
-    if(!fbclid) return "";
-    return "fb.1." + Math.floor(new Date(landingTime).getTime()) + "." + fbclid;
-  }
-
-  function buildCtaPayload(ctaLocation){
-    const fbclid = query.get("fbclid") || "";
-    const answerObject = {};
-    answers.forEach((answer,index) => { answerObject["q" + (index + 1)] = Array.isArray(answer) ? answer.join("／") : answer; });
-    return {
-      type: "cta_touch",
-      routeId: FUTURO_ROUTE_ID,
-      clickId: clickId,
-      fbclid: fbclid,
-      fbc: getCookie("_fbc") || buildFbc(fbclid),
-      fbp: getCookie("_fbp"),
-      ctaLocation: ctaLocation,
-      landingTime: landingTime,
-      ctaTime: new Date().toISOString(),
-      clientUserAgent: navigator.userAgent,
-      utmCampaign: query.get("utm_campaign") || "",
-      utmContent: query.get("utm_content") || "",
-      utmTerm: query.get("utm_term") || "",
-      campaignId: query.get("campaign_id") || "",
-      adsetId: query.get("adset_id") || "",
-      adId: query.get("ad_id") || "",
-      placement: query.get("placement") || "",
-      ageBand: answers[4] || "",
-      answers: answerObject
-    };
-  }
-
-  function sendCtaTouch(payload){
-    return fetch(GAS_ENDPOINT, {
-      method: "POST",
-      mode: "no-cors",
-      keepalive: true,
-      headers: {"Content-Type":"text/plain;charset=UTF-8"},
-      body: JSON.stringify(payload)
-    }).catch(error => console.error("Futuro CTA save failed", error));
-  }
-
-  function handleLineClick(event, ctaLocation){
+  lineButton.addEventListener("click", event => {
     event.preventDefault();
     if(ctaSending) return;
     ctaSending = true;
-    sendCtaTouch(buildCtaPayload(ctaLocation));
-    window.setTimeout(() => { window.location.href = LINE_FRIEND_URL; }, 180);
-  }
+    const destination = getLineUrlForAge(answers[4]);
+    window.fbq && window.fbq("trackCustom", "CareerPortLineCtaClick", {cta_location:"diagnosis_result_cta"});
+    sendCtaTouch(buildCtaPayload("diagnosis_result_cta"));
+    window.setTimeout(() => { window.location.href = destination; }, 180);
+  });
 
   backButton.addEventListener("click", () => {
     if(step > 0){
@@ -333,8 +275,11 @@
     else resetIdleTimer();
   });
   idlePopupClose.addEventListener("click", closeIdlePopup);
-  lineButton.addEventListener("click", event => handleLineClick(event, "diagnosis_result_cta"));
-  idleLineButton.addEventListener("click", event => handleLineClick(event, "idle_popup_cta"));
+  idleContinueButton.addEventListener("click", () => {
+    closeIdlePopup();
+    const firstOption = grid.querySelector("button");
+    if(firstOption) firstOption.focus();
+  });
   idlePopup.addEventListener("click", event => {
     if(event.target === idlePopup) closeIdlePopup();
   });
